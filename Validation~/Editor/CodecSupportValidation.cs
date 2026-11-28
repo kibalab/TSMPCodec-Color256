@@ -125,15 +125,34 @@ public static class CodecSupportValidation
                 var texture = new Texture2D(640, 360, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Point };
                 try
                 {
-                    Check(codec.TryWriteFrame(texture, 8, new byte[FrameHeader.Size], bytes, out string error), "Native raster variant " + variant + ": " + error);
+                    var header = new byte[FrameHeader.Size];
+                    Check(codec.TryWriteFrame(texture, 8, header, bytes, out string error), "Native raster variant " + variant + ": " + error);
                     Check(texture.GetPixels32().Any(pixel => pixel.r != pixel.g || pixel.g != pixel.b), "Nonblank color payload");
                     DecodeRaster(codec, texture, bytes);
                     vmTest?.Invoke(codec, bytes, texture.GetPixels32());
+                    TestBufferedRaster(codec, texture, header, bytes);
                 }
                 finally { Object.DestroyImmediate(texture); }
             }
         }
         finally { Object.DestroyImmediate(clone); }
+    }
+
+    private static void TestBufferedRaster(TSMPCodec codec, Texture2D texture, byte[] header, byte[] payload)
+    {
+        var expected = texture.GetRawTextureData<byte>().ToArray();
+        var pixels = new Color32[1];
+        Check(codec.TryWriteFrameBuffered(texture, 8, header, payload, ref pixels, out string error), "Buffered raster write: " + error);
+        Check(pixels.Length == texture.width * texture.height, "Replaced incorrectly sized pixel buffer");
+        Check(texture.GetRawTextureData<byte>().SequenceEqual(expected), "Complete buffered raster matches the unbuffered raster");
+
+        var firstBuffer = pixels;
+        var shortPayload = new byte[] { 0xa5 };
+        Check(codec.TryWriteFrame(texture, 8, header, shortPayload, out error), "Short unbuffered raster: " + error);
+        expected = texture.GetRawTextureData<byte>().ToArray();
+        Check(codec.TryWriteFrameBuffered(texture, 8, header, shortPayload, ref pixels, out error), "Short buffered raster: " + error);
+        Check(ReferenceEquals(pixels, firstBuffer), "Same-size frame retains the pixel buffer");
+        Check(texture.GetRawTextureData<byte>().SequenceEqual(expected), "Shorter payload clears the previous frame");
     }
 
     private static void DecodeRaster(TSMPCodec codec, Texture source, byte[] expected)
