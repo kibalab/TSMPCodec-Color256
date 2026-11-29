@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.2.0-beta.1
+
+- Reuse the native frame buffer and opt into Core's block-grid rendering and header option reuse.
+- Refresh the bundled Udon program and descriptor to match Core's codec fields.
+
 ## 2.1.0
 
 - Use integer block indices for interleaved symbols in Direct, Robust and Robust Refine modes.
